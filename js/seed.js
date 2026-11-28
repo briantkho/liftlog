@@ -25,6 +25,7 @@ export const SEED_EXERCISES = [
   ex('Lat pulldown', 'Back'),
   ex('Seated cable row', 'Back'),
   ex('Chest-supported row', 'Back'),
+  ex('Straight-arm pulldown', 'Back', 'weight', { repMin: 10, repMax: 15 }),
   ex('Pull-up', 'Back', 'reps', { repMin: 5, repMax: 10 }),
   ex('Chin-up', 'Back', 'reps', { repMin: 5, repMax: 10 }),
   ex('Face pull', 'Shoulders', 'weight', { repMin: 12, repMax: 20 }),
@@ -49,6 +50,8 @@ export const SEED_EXERCISES = [
   ex('Barbell curl', 'Arms'),
   ex('Dumbbell curl', 'Arms'),
   ex('Hammer curl', 'Arms'),
+  ex('Cable bicep curl', 'Arms', 'weight', { repMin: 10, repMax: 15 }),
+  ex('Machine bicep curl', 'Arms', 'weight', { repMin: 10, repMax: 15 }),
   ex('Triceps pushdown', 'Arms', 'weight', { repMin: 10, repMax: 15 }),
   ex('Overhead triceps extension', 'Arms', 'weight', { repMin: 10, repMax: 15 }),
   ex('Skull crusher', 'Arms'),
@@ -61,8 +64,8 @@ export const SEED_EXERCISES = [
 const EQUIPMENT_BY_ID = {
   barbell: ['bench-press', 'incline-bench-press', 'deadlift', 'barbell-row', 'overhead-press', 'back-squat', 'front-squat', 'romanian-deadlift', 'hip-thrust', 'barbell-curl', 'skull-crusher'],
   dumbbell: ['dumbbell-bench-press', 'incline-dumbbell-press', 'dumbbell-row', 'dumbbell-shoulder-press', 'lateral-raise', 'rear-delt-fly', 'bulgarian-split-squat', 'walking-lunge', 'dumbbell-curl', 'hammer-curl', 'overhead-triceps-extension'],
-  cable: ['cable-fly', 'seated-cable-row', 'lat-pulldown', 'face-pull', 'triceps-pushdown', 'cable-crunch'],
-  machine: ['machine-chest-press', 'pec-deck', 'reverse-pec-deck', 'chest-supported-row', 'leg-extension', 'leg-curl', 'calf-raise'],
+  cable: ['cable-bicep-curl', 'straight-arm-pulldown', 'cable-fly', 'seated-cable-row', 'lat-pulldown', 'face-pull', 'triceps-pushdown', 'cable-crunch'],
+  machine: ['machine-bicep-curl', 'machine-chest-press', 'pec-deck', 'reverse-pec-deck', 'chest-supported-row', 'leg-extension', 'leg-curl', 'calf-raise'],
   plate: ['leg-press'],
   bodyweight: ['push-up', 'dip', 'pull-up', 'chin-up', 'hanging-leg-raise', 'ab-wheel'],
 };

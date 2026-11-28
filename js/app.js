@@ -6,7 +6,7 @@ import { MUSCLES, STARTER_PLANS, EQUIPMENT } from './seed.js';
 import { openWeightMath } from './calc.js';
 import * as Cloud from './sync.js';
 
-const APP_VERSION = 'v10'; // keep in step with VERSION in sw.js
+const APP_VERSION = 'v11'; // keep in step with VERSION in sw.js
 const view = $('#view');
 const st = () => S.state; // live binding helper after imports/resets
 
@@ -61,6 +61,7 @@ const icon = {
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11M12 13v4M8.5 20h7M10 17h4"/></svg>',
   calc: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></svg>',
+  link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>',
   flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.5 3-5.4 3.6-8.9C12 8 13 10 13 11.5c1-.6 1.6-1.8 1.7-3 2 1.4 3.3 4 3.3 6.9 0 3.2-2.4 5.6-6 5.6z"/></svg>',
 };
 
@@ -85,13 +86,14 @@ function describeSets(sets, kind) {
 }
 
 function routinePreview(r) {
-  return r.items.map((it) => {
+  return r.items.map((it, i) => {
     const ex = exById(it.exerciseId);
     if (!ex) return '';
+    const label = S.supersetLabel(r.items, i);
     const sg = S.suggest(it.exerciseId, it);
     const w = sg.w ? `${fmtW(sg.w)} ${unit()}` : ex.kind === 'reps' ? 'Bodyweight' : 'New';
     return `<li>
-      <span class="pv-name">${esc(ex.name)}</span>
+      <span class="pv-name">${label ? `<span class="ss-label sm">${label}</span>` : ''}${esc(ex.name)}</span>
       <span class="pv-target">${sg.up ? '<span class="up-tag">↑</span>' : ''}${esc(w)} <span class="muted">· ${it.sets}×${sg.range.min}-${sg.range.max}</span></span>
     </li>`;
   }).join('');
@@ -280,7 +282,7 @@ function renderWorkout() {
       <button class="icon-btn" data-action="weight-math" aria-label="Weight math">${icon.calc}</button>
       <button class="btn primary sm" data-action="finish">${editing ? 'Save' : 'Finish'}</button>
     </header>
-    <div id="entries">${w.entries.map(entryCard).join('')}</div>
+    <div id="entries">${renderEntries(w.entries)}</div>
     ${!w.entries.length ? `<div class="empty"><p>No exercises yet.</p></div>` : ''}
     <button class="btn ghost block add-ex" data-action="add-exercise">${icon.plus} Add exercise</button>
     <label class="field notes">
@@ -295,9 +297,22 @@ function renderWorkout() {
   }, 1000);
 }
 
+// Workout entries, with supersets wrapped together under one header.
+function renderEntries(entries) {
+  return S.segments(entries).map((seg) => {
+    if (!seg.group) return entryCard(entries[seg.items[0]]);
+    return `<section class="superset" data-group="${esc(seg.group)}">
+      <div class="superset-head"><span class="superset-tag">${icon.link} Superset ${seg.letter}</span><span class="muted small">One set of each, then rest</span></div>
+      ${seg.items.map((i) => entryCard(entries[i])).join('')}
+    </section>`;
+  }).join('');
+}
+
 function entryCard(e) {
   const ex = exById(e.exerciseId);
   if (!ex) return '';
+  const entries = st().active?.entries || [];
+  const ssLabel = S.supersetLabel(entries, entries.indexOf(e));
   const sg = S.suggest(e.exerciseId, { sets: e.targetSets, repMin: e.repMin, repMax: e.repMax });
   const prevSets = sg.last ? sg.last.sets : [];
   const isReps = ex.kind === 'reps';
@@ -305,7 +320,7 @@ function entryCard(e) {
 
   return `<section class="card entry" data-entry="${e.id}">
     <div class="entry-head">
-      <a class="entry-name" href="#/exercise/${encodeURIComponent(ex.id)}">${esc(ex.name)}</a>
+      <a class="entry-name" href="#/exercise/${encodeURIComponent(ex.id)}">${ssLabel ? `<span class="ss-label">${ssLabel}</span>` : ''}${esc(ex.name)}</a>
       <button class="icon-btn" data-action="entry-menu" data-entry="${e.id}" aria-label="Exercise options">${icon.dots}</button>
     </div>
     <p class="suggest${sg.up ? ' up' : ''}">${esc(sg.note)}</p>
@@ -399,7 +414,16 @@ function toggleSet(btn) {
     set.done = true;
     set.pr = st().active.editing ? [] : S.setPRs(entry.exerciseId, set, st().active.id, entry.sets.slice(0, idx));
     if (set.pr.length) toast(`PR: ${set.pr[0]} on ${ex.name}`);
-    if (st().settings.autoRest && !set.warmup && !st().active.editing) startRest();
+    if (!set.warmup && !st().active.editing) {
+      // Supersets: go straight to the next exercise in the group, rest after the last one.
+      const { next, first } = supersetNeighbours(entry);
+      const hasWork = (en) => en && en.sets.some((x) => !x.done && !x.warmup);
+      if (hasWork(next)) focusAfterRender = next.id;
+      else {
+        if (st().settings.autoRest) startRest();
+        if (first && first !== entry && hasWork(first)) focusAfterRender = first.id;
+      }
+    }
     // Carry the weight forward to later empty sets so you can change it once.
     for (const later of entry.sets.slice(idx + 1)) if (!later.done && later.w == null && !later.warmup) later.w = set.w;
     navigator.vibrate?.(15);
@@ -409,6 +433,27 @@ function toggleSet(btn) {
   }
   save();
   rerenderEntry(entry.id);
+  if (focusAfterRender) {
+    const id = focusAfterRender; focusAfterRender = null;
+    requestAnimationFrame(() => {
+      const row = view.querySelector(`.entry[data-entry="${id}"] .set-row:not(.done):not(.warm)`);
+      if (!row) return;
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.add('nudge');
+      setTimeout(() => row.classList.remove('nudge'), 1400);
+    });
+  }
+}
+
+let focusAfterRender = null;
+// The next entry in this entry's superset (null if it's the last or not in one) and the group's first entry.
+function supersetNeighbours(entry) {
+  const entries = st().active.entries;
+  const i = entries.indexOf(entry);
+  const seg = S.segments(entries).find((sg) => sg.items.includes(i));
+  if (!seg?.group) return { next: null, first: null };
+  const k = seg.items.indexOf(i);
+  return { next: k < seg.items.length - 1 ? entries[seg.items[k + 1]] : null, first: entries[seg.items[0]] };
 }
 
 function rerenderEntry(id) {
@@ -453,19 +498,33 @@ function entryMenu(entryId) {
     <div class="stack">
       <a class="btn ghost block" href="#/exercise/${encodeURIComponent(ex.id)}" data-sheet-close>History and PRs</a>
       <button class="btn ghost block" data-x="swap">Swap exercise</button>
+      ${i < w.entries.length - 1 && !S.linkedWithNext(w.entries, i) ? `<button class="btn ghost block" data-x="link">${icon.link} Superset with ${esc(exById(w.entries[i + 1].exerciseId)?.name || 'next exercise')}</button>` : ''}
+      <button class="btn ghost block" data-x="ss-add">${icon.plus} ${e.group && S.supersetLabel(w.entries, i) ? 'Add an exercise to this superset' : 'Superset with a new exercise'}</button>
+      ${S.supersetLabel(w.entries, i) ? '<button class="btn ghost block" data-x="unlink">Remove from superset</button>' : ''}
       ${i > 0 ? '<button class="btn ghost block" data-x="up">Move up</button>' : ''}
       ${i < w.entries.length - 1 ? '<button class="btn ghost block" data-x="down">Move down</button>' : ''}
       <button class="btn danger block" data-x="del">Remove from workout</button>
     </div>`, {
     onMount: (sh) => {
       $('[data-x="swap"]', sh).onclick = () => exercisePicker((id) => {
-        w.entries[i] = S.newEntry(id, { sets: e.targetSets });
+        w.entries[i] = S.newEntry(id, { sets: e.targetSets, group: e.group });
+        save(); rerender();
+      });
+      const link = $('[data-x="link"]', sh), unlink = $('[data-x="unlink"]', sh);
+      if (link) link.onclick = () => { S.linkWithNext(w.entries, i); save(); closeSheet(); rerender(); toast('Superset created.'); };
+      if (unlink) unlink.onclick = () => { S.leaveGroup(w.entries, i); save(); closeSheet(); rerender(); };
+      $('[data-x="ss-add"]', sh).onclick = () => exercisePicker((id) => {
+        if (!S.supersetLabel(w.entries, i)) e.group = uid();
+        const seg = S.segments(w.entries).find((sg) => sg.items.includes(i));
+        const at = (seg?.group ? seg.items[seg.items.length - 1] : i) + 1;
+        w.entries.splice(at, 0, S.newEntry(id, { sets: e.targetSets, group: e.group }));
+        S.tidyGroups(w.entries);
         save(); rerender();
       });
       const up = $('[data-x="up"]', sh), dn = $('[data-x="down"]', sh);
-      if (up) up.onclick = () => { [w.entries[i - 1], w.entries[i]] = [w.entries[i], w.entries[i - 1]]; save(); closeSheet(); rerender(); };
-      if (dn) dn.onclick = () => { [w.entries[i + 1], w.entries[i]] = [w.entries[i], w.entries[i + 1]]; save(); closeSheet(); rerender(); };
-      $('[data-x="del"]', sh).onclick = () => { w.entries.splice(i, 1); save(); closeSheet(); rerender(); };
+      if (up) up.onclick = () => { [w.entries[i - 1], w.entries[i]] = [w.entries[i], w.entries[i - 1]]; S.tidyGroups(w.entries); save(); closeSheet(); rerender(); };
+      if (dn) dn.onclick = () => { [w.entries[i + 1], w.entries[i]] = [w.entries[i], w.entries[i + 1]]; S.tidyGroups(w.entries); save(); closeSheet(); rerender(); };
+      $('[data-x="del"]', sh).onclick = () => { w.entries.splice(i, 1); S.tidyGroups(w.entries); save(); closeSheet(); rerender(); };
     },
   });
 }
@@ -490,11 +549,11 @@ function workoutMenu() {
       const sr = $('[data-x="save-routine"]', sh), nr = $('[data-x="new-routine"]', sh);
       if (sr) sr.onclick = () => {
         const r = routineById(w.routineId);
-        if (r) r.items = w.entries.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => !s.warmup).length || e.targetSets, repMin: e.repMin, repMax: e.repMax }));
+        if (r) r.items = w.entries.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => !s.warmup).length || e.targetSets, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}) }));
         save(); closeSheet(); toast('Routine updated.');
       };
       if (nr) nr.onclick = () => {
-        const r = { id: uid(), name: w.name === 'Workout' ? 'My routine' : w.name, items: w.entries.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => !s.warmup).length || 3, repMin: e.repMin, repMax: e.repMax })) };
+        const r = { id: uid(), name: w.name === 'Workout' ? 'My routine' : w.name, items: w.entries.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => !s.warmup).length || 3, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}) })) };
         st().routines.push(r); w.routineId = r.id; save(); closeSheet(); toast('Saved as a routine.');
       };
       $('[data-x="discard"]', sh).onclick = async () => {
@@ -695,13 +754,18 @@ function renderSession(id) {
       <div><span class="stat-big">${s.sets}</span><span class="stat-label">sets</span></div>
       <div><span class="stat-big">${fmtNum(S.toDisplay(s.vol))}</span><span class="stat-label">${unit()} volume</span></div>
     </div>
-    ${w.entries.map((e) => {
+    ${S.segments(w.entries).map((seg) => {
+      const cards = seg.items.map((idx) => {
+      const e = w.entries[idx];
       const ex = exById(e.exerciseId);
+      const label = S.supersetLabel(w.entries, idx);
       let n = 0;
       return `<section class="card">
-        <div class="card-head"><a class="h3 link-plain" href="#/exercise/${encodeURIComponent(e.exerciseId)}">${esc(ex?.name || e.exerciseId)}</a><span class="muted small">best e1RM ${fmtW(S.entryStats(e).bestE) || '-'}</span></div>
+        <div class="card-head"><a class="h3 link-plain" href="#/exercise/${encodeURIComponent(e.exerciseId)}">${label ? `<span class="ss-label sm">${label}</span>` : ''}${esc(ex?.name || e.exerciseId)}</a><span class="muted small">best e1RM ${fmtW(S.entryStats(e).bestE) || '-'}</span></div>
         <table class="sets-table"><tbody>${e.sets.map((x) => `<tr class="${x.warmup ? 'warm' : ''}"><td class="muted">${x.warmup ? 'W' : ++n}</td><td class="mono">${x.w ? fmtW(x.w) + ' ' + unit() : ex?.kind === 'reps' ? 'BW' : '0'}</td><td class="mono">× ${x.r}</td><td>${x.pr?.length ? `<span class="pr-badge inline">${icon.trophy}${esc(x.pr[0])}</span>` : ''}</td></tr>`).join('')}</tbody></table>
       </section>`;
+      }).join('');
+      return seg.group ? `<section class="superset"><div class="superset-head"><span class="superset-tag">${icon.link} Superset ${seg.letter}</span></div>${cards}</section>` : cards;
     }).join('')}
     ${w.notes ? `<section class="card"><h2 class="h3">Notes</h2><p class="pre">${esc(w.notes)}</p></section>` : ''}
     <div class="stack">
@@ -743,7 +807,7 @@ function repeatWorkout(id) {
   if (w.routineId && routineById(w.routineId)) return startRoutine(w.routineId);
   S.startWorkout(null);
   st().active.name = w.name;
-  st().active.entries = w.entries.map((e) => S.newEntry(e.exerciseId, { sets: e.sets.filter((s) => !s.warmup).length, repMin: e.repMin, repMax: e.repMax }));
+  st().active.entries = w.entries.map((e) => S.newEntry(e.exerciseId, { sets: e.sets.filter((s) => !s.warmup).length, repMin: e.repMin, repMax: e.repMax, group: e.group }));
   save(true);
   go('#/workout');
 }
@@ -881,8 +945,13 @@ function renderRoutineEdit(id) {
       ${r.items.map((it, i) => {
         const ex = exById(it.exerciseId);
         const rr = S.repRange(ex, it);
-        return `<li class="rt-item" data-i="${i}">
-          <div class="rt-top"><strong class="grow">${esc(ex?.name || 'Missing exercise')}</strong>
+        const label = S.supersetLabel(r.items, i);
+        const linked = S.linkedWithNext(r.items, i);
+        const linkRow = i < r.items.length - 1
+          ? `<li class="rt-link-row${linked ? ' on' : ''}"><button class="rt-link${linked ? ' on' : ''}" data-action="rt-link" data-i="${i}" aria-pressed="${linked}">${icon.link} ${linked ? 'Superset' : 'Superset with next'}</button></li>`
+          : '';
+        return `<li class="rt-item${label ? ' in-ss' : ''}" data-i="${i}">
+          <div class="rt-top"><strong class="grow">${label ? `<span class="ss-label sm">${label}</span>` : ''}${esc(ex?.name || 'Missing exercise')}</strong>
             <button class="icon-btn" data-action="rt-move" data-i="${i}" data-d="-1" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${icon.up}</button>
             <button class="icon-btn" data-action="rt-move" data-i="${i}" data-d="1" aria-label="Move down" ${i === r.items.length - 1 ? 'disabled' : ''}>${icon.down}</button>
             <button class="icon-btn" data-action="rt-del" data-i="${i}" aria-label="Remove">${icon.x}</button>
@@ -893,7 +962,7 @@ function renderRoutineEdit(id) {
             <span class="rt-dash">to</span>
             <label><span>&nbsp;</span><input class="num" inputmode="numeric" data-k="repMax" value="${rr.max}"></label>
           </div>
-        </li>`;
+        </li>${linkRow}`;
       }).join('')}
     </ul>
     <button class="btn ghost block" data-action="rt-add">${icon.plus} Add exercise</button>
@@ -1047,9 +1116,16 @@ document.addEventListener('click', async (e) => {
       const arr = a === 'rt-move' ? routineById(currentPath.split('/').pop()).items : s.routines;
       const i = +el.dataset.i, j = i + +el.dataset.d;
       if (j < 0 || j >= arr.length) return;
-      [arr[i], arr[j]] = [arr[j], arr[i]]; save(); return rerender();
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+      if (a === 'rt-move') S.tidyGroups(arr);
+      save(); return rerender();
     }
-    case 'rt-del': routineById(currentPath.split('/').pop()).items.splice(+el.dataset.i, 1); save(); return rerender();
+    case 'rt-del': { const items = routineById(currentPath.split('/').pop()).items; items.splice(+el.dataset.i, 1); S.tidyGroups(items); save(); return rerender(); }
+    case 'rt-link': {
+      const items = routineById(currentPath.split('/').pop()).items, i = +el.dataset.i;
+      if (S.linkedWithNext(items, i)) S.unlinkFromNext(items, i); else S.linkWithNext(items, i);
+      save(); return rerender();
+    }
     case 'rt-add': {
       const r = routineById(currentPath.split('/').pop());
       return exercisePicker((id) => { const ex = exById(id); r.items.push({ exerciseId: id, sets: 3, repMin: ex.repMin, repMax: ex.repMax }); save(); rerender(); });

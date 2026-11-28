@@ -269,8 +269,75 @@ export function newEntry(exId, item) {
   const sg = suggest(exId, item);
   const sets = [];
   for (let i = 0; i < sg.sets; i++) sets.push({ w: null, r: null, done: false });
-  return { id: uid(), exerciseId: exId, sets, repMin: sg.range.min, repMax: sg.range.max, targetSets: sg.sets };
+  const entry = { id: uid(), exerciseId: exId, sets, repMin: sg.range.min, repMax: sg.range.max, targetSets: sg.sets };
+  if (item?.group) entry.group = item.group;
+  return entry;
 }
+
+/* ---------- supersets ---------- */
+// Neighbouring items that share a `group` id form a superset. The same helpers work on
+// routine items and on workout entries.
+
+export function segments(list) {
+  const out = [];
+  list.forEach((it, i) => {
+    const last = out[out.length - 1];
+    if (it.group && last && last.group === it.group) last.items.push(i);
+    else out.push({ group: it.group || null, items: [i] });
+  });
+  let n = 0;
+  for (const seg of out) {
+    if (seg.items.length < 2) seg.group = null;
+    else seg.letter = String.fromCharCode(65 + (n++ % 26));
+  }
+  return out;
+}
+
+// Label like "A2" for the item at index i, or '' when it isn't in a superset.
+export function supersetLabel(list, i) {
+  for (const seg of segments(list)) {
+    const k = seg.items.indexOf(i);
+    if (k >= 0) return seg.group ? `${seg.letter}${k + 1}` : '';
+  }
+  return '';
+}
+
+// Drops groups of one, and gives split-up groups their own ids.
+export function tidyGroups(list) {
+  const seen = new Set();
+  for (const seg of segments(list)) {
+    if (!seg.group) { seg.items.forEach((i) => delete list[i].group); continue; }
+    if (seen.has(seg.group)) { const g = uid(); seg.items.forEach((i) => (list[i].group = g)); }
+    seen.add(list[seg.items[0]].group);
+  }
+}
+
+export function linkWithNext(list, i) {
+  const a = list[i], b = list[i + 1];
+  if (!a || !b) return;
+  const g = a.group || uid(), old = b.group;
+  for (let j = i + 1; j < list.length; j++) {
+    if (j === i + 1 || (old && list[j].group === old)) list[j].group = g; else break;
+  }
+  a.group = g;
+  tidyGroups(list);
+}
+
+export function unlinkFromNext(list, i) {
+  const g = list[i]?.group;
+  if (!g || list[i + 1]?.group !== g) return;
+  const ng = uid();
+  for (let j = i + 1; j < list.length && list[j].group === g; j++) list[j].group = ng;
+  tidyGroups(list);
+}
+
+export function leaveGroup(list, i) {
+  if (!list[i]?.group) return;
+  delete list[i].group;
+  tidyGroups(list);
+}
+
+export const linkedWithNext = (list, i) => !!list[i]?.group && list[i + 1]?.group === list[i].group;
 
 export function startWorkout(routineId = null) {
   const routine = routineId ? routineById(routineId) : null;

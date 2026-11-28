@@ -1,7 +1,7 @@
 // Offline-first service worker. Bump VERSION when shipping changes.
 // Every request for app files skips the browser's HTTP cache (GitHub Pages lets browsers
 // keep files for 10 minutes), so an update never mixes new HTML with old CSS or JS.
-const VERSION = 'liftlog-v10';
+const VERSION = 'liftlog-v11';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/ui.js', 'js/chart.js', 'js/seed.js',

@@ -484,3 +484,32 @@ body.signed-out .tabbar, body.loading .tabbar, body.signed-out .restbar, body.lo
 .wm-h { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 4px; font-weight: 500; }
 .wm-table li.list-row { min-height: 44px; padding: 8px 4px; cursor: pointer; }
 #wm-body > .btn { margin-top: 14px; }
+
+/* ---------- supersets ---------- */
+.superset { position: relative; margin: 0 0 12px; padding: 4px 0 0 14px; }
+.superset::before { content: ''; position: absolute; left: 0; top: 34px; bottom: 16px; width: 4px; border-radius: 2px; background: var(--accent); }
+.superset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 8px; min-height: 24px; }
+.superset-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
+.superset-tag svg { width: 16px; height: 16px; }
+.superset > .card { margin-bottom: 8px; }
+.superset > .card:last-child { margin-bottom: 0; }
+.ss-label {
+  display: inline-grid; place-items: center; min-width: 32px; height: 26px; padding: 0 7px; margin-right: 9px;
+  border-radius: 8px; background: var(--accent); color: var(--accent-ink);
+  font: 700 14px/1 var(--font); letter-spacing: 0; vertical-align: 3px;
+}
+.ss-label.sm { min-width: 26px; height: 20px; font-size: 12px; border-radius: 6px; margin-right: 8px; vertical-align: 1px; padding: 0 5px; }
+.set-row.nudge { animation: nudge 1.3s ease; }
+@keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 60% { box-shadow: 0 0 0 2px var(--accent); } }
+.list li.rt-link-row { display: flex; justify-content: center; padding: 0 0 2px; border-top: 0; position: relative; }
+.list li.rt-link-row + li { border-top: 0; }
+.rt-link-row::before { content: ''; position: absolute; left: 12px; right: 12px; top: 50%; border-top: 1px dashed var(--line); }
+.rt-link-row.on::before { left: 0; right: auto; top: 0; bottom: 0; width: 3px; border: 0; background: var(--accent); }
+.rt-link {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+  font-size: 12.5px; font-weight: 500; padding: 4px 12px; border-radius: 99px; min-height: 30px;
+}
+.rt-link svg { width: 15px; height: 15px; }
+.rt-link.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.rt-item.in-ss { box-shadow: inset 3px 0 0 var(--accent); }
